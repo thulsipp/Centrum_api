@@ -34,4 +34,3 @@ This project is built using **Django**, **Django REST Framework**, and **SimpleJ
 
 ---
 
-## 🗂 Project Structure
