@@ -19,7 +19,7 @@ from django.urls import path
 from .views import (
     SignUpView, SignInView, ChangePasswordView,
     SendResetOTPView, VerifyResetOTPView,
-    ResetPasswordView, LogoutView, LogoutAllView
+    ResetPasswordView, LogoutView, LogoutAllView,
 )
 
 app_name = "user"  
@@ -33,6 +33,7 @@ urlpatterns = [
     path("user/reset-password/", ResetPasswordView.as_view(), name="reset-password"),
     path("user/logout/", LogoutView.as_view(), name="logout"),
     path("user/logout-all/", LogoutAllView.as_view(), name="logout-all"),
+    
 ]
 
 

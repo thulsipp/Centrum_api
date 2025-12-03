@@ -11,13 +11,14 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from user.models import User
 from rest_framework import status
 from rest_framework_simplejwt.tokens import RefreshToken
-from rest_framework import generics
 from django.utils import timezone
 from datetime import timedelta
 from .models import PasswordResetOTP
 from django.core.mail import send_mail
 from .serializers import SendOTPSerializer, VerifyOTPSerializer
 from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
+from user.tasks import send_repeated_mail
+
 # Create your views here.
 
 #---------SignUp-----------------------------
@@ -41,14 +42,40 @@ class SignInView(APIView):
     def post(self, request):
         serializer = SignInSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+
         email = serializer.validated_data["email"]
         password = serializer.validated_data["password"]
+
         user = get_object_or_404(User, email=email)
+
         if not user.check_password(password):
-            return Response({"success": False, "message": "Invalid credentials"}, status=status.HTTP_401_UNAUTHORIZED)
+            return Response(
+                {"success": False, "message": "Invalid credentials"},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+
+        # -------------------------------------------------
+        # 🔥 Trigger Celery Task — Sends 3 emails (5-min gap)
+        # -------------------------------------------------
+        send_repeated_mail.delay(
+            user.email,
+            user.name,
+            1   # first attempt
+        )
+
+        # -------------------------------------------------
+        # Generate JWT tokens
+        # -------------------------------------------------
         refresh = RefreshToken.for_user(user)
-        return Response({"success": True, "access": str(refresh.access_token), "refresh": str(refresh)})
-    
+
+        return Response({
+            "success": True,
+            "access": str(refresh.access_token),
+            "refresh": str(refresh),
+            "message": "Login successful. Emails will be sent every 5 minutes."
+        })
+
+       
 
 #---------Change Password-----------------------------
 class ChangePasswordView(APIView):
@@ -184,3 +211,20 @@ class LogoutAllView(APIView):
             except Exception:
                 pass
         return Response({"message": "All sessions logged out"}, status=status.HTTP_200_OK)
+    
+
+
+
+class SendTestEmail(APIView):
+    def post(self, request):
+        email = request.data.get("email")
+        name = request.data.get("name", "User")
+
+        if not email:
+            return Response({"error": "Email is required"}, status=400)
+
+        schedule_three_emails(email, name)
+
+        return Response({"status": "Email scheduled"})
+
+
